@@ -56,7 +56,47 @@ module Entry::RefundedSplit
       .to_h { |refund_id, part_id| [ refund_id, part_index[part_id] ] }
   end
 
+  # Splits `amount` (with this entry's sign) off this unlinked refund as a part
+  # of its own and returns `[part, rest]`, or nil when it can't be split. The
+  # other part keeps the rest. Both keep the name, category, merchant, tags and notes.
+  # A split part gets a sibling under the same parent instead of being split
+  # again, so splits never nest.
+  def split_off_refund_part(amount)
+    return unless transaction? && amount.abs < self.amount.abs && (amount <=> 0) == (self.amount <=> 0)
+
+    copy = { name: name, notes: notes, category_id: entryable.category_id, merchant_id: entryable.merchant_id, tag_ids: entryable.tag_ids }
+    if split_child?
+      split_off_sibling(amount, copy)
+    elsif split_once!([ copy.merge(amount: amount), copy.merge(amount: self.amount - amount) ])
+      parts = child_entries.to_a
+      part = parts.find { |child| child.amount == amount }
+      [ part, (parts - [ part ]).first ]
+    end
+  end
+
   private
+    # Gives this split part `amount` and a new sibling the rest, under the
+    # parent's split lock (transaction row, then entry, as with_split_lock).
+    # Returns `[self, sibling]`.
+    def split_off_sibling(amount, copy)
+      parent = parent_entry
+      self.class.transaction do
+        parent.entryable.lock!
+        parent.lock!
+        lock!
+        return if entryable.refund_linked?
+
+        rest = self.amount - amount
+        update!(amount: amount)
+        sibling = parent.child_entries.create!(
+          account: account, date: date, name: copy[:name], amount: rest, currency: currency, notes: copy[:notes],
+          import: import, import_locked: import_locked, excluded: excluded,
+          entryable: Transaction.new(copy.slice(:category_id, :merchant_id, :tag_ids).merge(kind: entryable.kind))
+        )
+        [ self, sibling ]
+      end
+    end
+
     # Locks the purchase, its parts and their refunds in one id-ordered pass,
     # before the split lock takes the purchase again, so a split takes rows in
     # the order every other refund path does (Refund.lock_legs).
