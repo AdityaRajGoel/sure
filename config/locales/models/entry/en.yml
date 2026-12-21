@@ -6,6 +6,8 @@ en:
         entry:
           attributes:
             base:
+              refund_part_missing: Choose a part for each refund, or unlink it
+              refund_part_not_positive: Each part of a refunded purchase must be an amount spent
               invalid_sell_quantity: cannot sell %{sell_qty} shares of %{ticker} because
                 you only own %{current_qty} shares
             amount:

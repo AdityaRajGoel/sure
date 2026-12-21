@@ -1,0 +1,16 @@
+<%# locals: (refunds:, unlinked_refund_ids: []) %>
+<%# A refunded purchase's refunds: each part above says which it takes, and
+    here a refund can be unlinked instead. %>
+<div class="p-3 rounded-lg border border-secondary bg-container space-y-2">
+  <p class="text-sm font-medium text-primary"><%= t("splits.new.refunds_title") %></p>
+  <p class="text-xs text-secondary"><%= t("splits.new.refunds_description") %></p>
+  <% refunds.each do |refund| %>
+    <label class="flex items-center gap-2 text-sm text-primary">
+      <%= radio_button_tag "split[refund_parts][#{refund.entryable_id}]", "unlink",
+            unlinked_refund_ids.include?(refund.entryable_id),
+            id: nil, data: { split_transaction_target: "refundChoice" } %>
+      <span><%= t("splits.new.unlink_refund", name: refund.name) %></span>
+      <span class="privacy-sensitive text-secondary shrink-0 ml-auto"><%= format_money(-refund.amount_money) %></span>
+    </label>
+  <% end %>
+</div>

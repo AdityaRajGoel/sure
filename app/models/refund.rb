@@ -32,6 +32,12 @@ class Refund < ApplicationRecord
   attr_reader :cap_unverified
   alias_method :cap_unverified?, :cap_unverified
 
+  # Set when a split moves the link to one of its purchase's parts. The refund
+  # side was accepted when it was linked and the part has the purchase's date,
+  # so only the part as a purchase and the cap are checked again: a link that
+  # stays while its refund is excluded or pending must not block the split.
+  attr_accessor :moving_to_part
+
   class << self
     # SQL: the `transactions` row is a confirmed refund whose purchase sits in
     # one of `account_ids`, or in any account when nil. The transaction list
@@ -221,7 +227,7 @@ class Refund < ApplicationRecord
       end
       return errors.add(:base, :missing_transactions) unless refund_entry && purchase_entry
 
-      if (reason = inflow_transaction.refund_link_blocker(as: :refund))
+      if !moving_to_part && (reason = inflow_transaction.refund_link_blocker(as: :refund))
         errors.add(:inflow_transaction, reason)
       end
 
@@ -230,7 +236,7 @@ class Refund < ApplicationRecord
       end
 
       errors.add(:base, :same_family) unless refund_entry.account.family_id == purchase_entry.account.family_id
-      errors.add(:base, :dated_before_purchase) if refund_entry.date < purchase_entry.date
+      errors.add(:base, :dated_before_purchase) if !moving_to_part && refund_entry.date < purchase_entry.date
     end
 
     # Pending suggestions on the same purchase don't count: only confirmed
