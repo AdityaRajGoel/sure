@@ -92,6 +92,21 @@ class RefundsControllerTest < ActionDispatch::IntegrationTest
     assert_includes amounts, "$0.00"
   end
 
+  test "the picker finds purchases by tag and shows their tags" do
+    party = @user.family.tags.create!(name: "Party", color: "#e99537")
+    drinks = @user.family.tags.create!(name: "Party drinks", color: "#4da568")
+    tagged = create_transaction(account: accounts(:credit_card), name: "Supermarket", amount: 120, date: 5.days.ago.to_date)
+    tagged.transaction.update!(tag_ids: [ party.id, drinks.id ])
+    create_transaction(account: accounts(:credit_card), name: "Hardware store", amount: 90, date: 5.days.ago.to_date)
+
+    get new_transaction_refund_path(@refund, q: "party")
+
+    names = css_select("#refund_purchases p.font-medium").map { |node| node.text.strip }
+    assert_equal [ "Supermarket" ], names, "found once by its tags, and nothing untagged"
+    tags = css_select("#refund_purchases [data-testid=refund-purchase-tags]").map { |node| node.text.squish }
+    assert_equal [ "Party Party drinks" ], tags
+  end
+
   test "new searches by name" do
     create_transaction(account: accounts(:credit_card), name: "Groceries", amount: 300, date: 5.days.ago.to_date)
 
